@@ -7,7 +7,7 @@ print("Loading model...")
 model = tf.keras.models.load_model("gender_model_v2.keras")
 
 # 2. Pick an image to test (change this path!)
-test_image_path = r"C:\Users\hp\Desktop\sergio-ramos-kyiv-july-spain-final-match-uefa-euro-spain-italy-kiev-ukraine-83561924.webp"
+test_image_path = r"C:\Users\hp\Desktop\Imane_Khelif_Jeux_panarabes_2023.png"
 
 # 3. Prep the image exactly how the model likes it
 img = image.load_img(test_image_path, target_size=(128, 128))
@@ -19,11 +19,5 @@ print("Predicting...")
 prediction = model.predict(img_array)[0][0]
 
 # 5. The Reveal
-if prediction < 0.4:
-    gender = f"Male ({100 - (prediction * 100):.1f}% confident)"
-elif prediction > 0.6:
-    gender = f"Female ({(prediction * 100):.1f}% confident)"
-else:
-    gender = f"Uncertain / Confused (Raw Score: {prediction:.4f})"
-    
-print(f"Result: {gender}")
+gender = "Male" if prediction < 0.5 else "Female"
+print(f"Result: {gender} (Raw Score: {prediction:.4f})")

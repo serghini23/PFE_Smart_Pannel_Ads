@@ -1,6 +1,6 @@
 # ---------------------------------
 # Dataset : UTKFace
-# Version: Avec ImageDataGenerator pour économiser la mémoire
+# Version: Avec ImageDataGenerator (tf.data) pour économiser la mémoire
 # ---------------------------------
 
 import os
@@ -9,10 +9,10 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 import tensorflow as tf
 from tensorflow.keras.applications import MobileNetV2
+from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
 from tensorflow.keras.models import Model
-from tensorflow.keras.layers import Dense, GlobalAveragePooling2D
+from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Input
 from tensorflow.keras.optimizers import Adam
-from tensorflow.keras.preprocessing.image import ImageDataGenerator
 import matplotlib.pyplot as plt
 
 # Paramètres
@@ -57,7 +57,9 @@ def load_image(img_path, label):
         img = np.zeros((img_size, img_size, 3), dtype=np.uint8)
     img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     img = cv2.resize(img, (img_size, img_size))
-    img = img.astype(np.float32) / 255.0
+    
+    # CORRECTION : Utilisation du prétraitement officiel de MobileNetV2 [-1, 1]
+    img = preprocess_input(img.astype(np.float32))
     return img, label
 
 # Créer les datasets TensorFlow
@@ -79,20 +81,39 @@ train_dataset = create_dataset(X_train_paths, Y_train, batch_size)
 val_dataset = create_dataset(X_val_paths, Y_val, batch_size, shuffle=False)
 test_dataset = create_dataset(X_test_paths, Y_test, batch_size, shuffle=False)
 
+# ===== Data augmentation =====
+data_augmentation = tf.keras.Sequential([
+    tf.keras.layers.RandomFlip("horizontal"),
+    tf.keras.layers.RandomRotation(0.1),
+    tf.keras.layers.RandomZoom(0.1),
+])
+
 # ===== Étape 3 : Construire le modèle =====
 print("\nConstruction du modèle...")
-base_model = MobileNetV2(weights='imagenet', include_top=False, 
-                         input_shape=(img_size, img_size, 3))
-x = base_model.output
+
+# 1. Définir l'entrée explicitement
+inputs = Input(shape=(img_size, img_size, 3))
+
+# 2. Appliquer la data augmentation
+x = data_augmentation(inputs)
+
+# 3. Charger le modèle de base
+base_model = MobileNetV2(weights='imagenet', include_top=False, input_shape=(img_size, img_size, 3))
+
+# 4. Geler les couches du modèle de base
+for layer in base_model.layers:
+    layer.trainable = False
+
+# 5. Connecter le modèle de base (training=False pour garder le comportement d'inférence des BatchNormalization)
+x = base_model(x, training=False)
+
+# 6. Ajouter les couches de classification
 x = GlobalAveragePooling2D()(x)
 x = Dense(128, activation='relu')(x)
 predictions = Dense(1, activation='sigmoid')(x)
 
-model = Model(inputs=base_model.input, outputs=predictions)
-
-# Geler les couches de base
-for layer in base_model.layers:
-    layer.trainable = False
+# 7. Créer le modèle final
+model = Model(inputs=inputs, outputs=predictions)
 
 # ===== Étape 4 : Compiler =====
 model.compile(optimizer=Adam(learning_rate=0.0001), 

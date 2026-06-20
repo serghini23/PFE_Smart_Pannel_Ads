@@ -1,0 +1,127 @@
+# ════════════════════════════════════════════════════════════════
+#  Smart Ads — Python Detection Service
+#
+#  Webcam access on Windows + Docker Desktop:
+#  Docker Desktop on Windows does NOT support USB/webcam passthrough
+#  to Kubernetes pods directly.
+#
+#  Options:
+#    1. Run detection_service.py directly on host (simplest)
+#    2. Run as a Docker container with host network (not k8s)
+#    3. Use a Linux node with USB passthrough (production)
+#
+#  This manifest works on Linux nodes with a real webcam.
+#  For Windows/Docker Desktop — see the docker-compose option below.
+# ════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-ads-detection
+  namespace: smart-ads
+  labels:
+    app: smart-ads-detection
+    app.kubernetes.io/component: detection
+spec:
+  replicas: 1          # only 1 — one webcam per machine
+  selector:
+    matchLabels:
+      app: smart-ads-detection
+  template:
+    metadata:
+      labels:
+        app: smart-ads-detection
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+        prometheus.io/path: "/metrics"
+    spec:
+      # Must run as root to access /dev/video0
+      securityContext:
+        runAsNonRoot: false
+
+      containers:
+        - name: detection
+          image: serghini23/ads-managment-pfe-detection:latest
+          imagePullPolicy: Always
+
+          env:
+            - name: BACKEND_URL
+              value: "http://smart-ads-backend:8080"
+            - name: MODEL_PATH
+              value: "/models/best_gender_model_v2.h5"
+            - name: CAMERA_INDEX
+              value: "0"
+
+          ports:
+            - name: metrics
+              containerPort: 8001
+
+          volumeMounts:
+            # Model file
+            - name: model-storage
+              mountPath: /models
+              readOnly: true
+            # Webcam device passthrough (Linux only)
+            - name: video-device
+              mountPath: /dev/video0
+
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "3Gi"
+
+          # Detection service has no HTTP endpoint for probes
+          # so we just check the process is alive
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os; assert os.path.exists('/models/best_gender_model_v2.h5')"
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 3
+
+      volumes:
+        # Model binary — must be uploaded to this PVC first
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: smart-ads-model-pvc
+
+        # Webcam device — Linux host only
+        - name: video-device
+          hostPath:
+            path: /dev/video0
+            type: CharDevice
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: smart-ads-model-pvc
+  namespace: smart-ads
+spec:
+  accessModes:
+    - ReadOnlyMany
+  resources:
+    requests:
+      storage: 500Mi
+  storageClassName: standard
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smart-ads-detection
+  namespace: smart-ads
+  labels:
+    app: smart-ads-detection
+spec:
+  selector:
+    app: smart-ads-detection
+  ports:
+    - name: metrics
+      port: 8001
+      targetPort: 8001
+  type: ClusterIP

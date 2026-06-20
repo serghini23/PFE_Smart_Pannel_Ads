@@ -5,405 +5,256 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Ads — Display</title>
 
-  <!-- SockJS + STOMP (served from CDN, no build tool required) -->
   <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/bundles/stomp.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
 
   <style>
-    /* ─── Reset & base ───────────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:          #07070f;
-      --surface:     #0e0e1a;
-      --primary:     #7c3aed;
-      --primary-glow: rgba(124, 58, 237, 0.35);
-      --accent:      #06d6a0;
-      --text:        #f1f5f9;
-      --muted:       #64748b;
-      --font-display: 'Bebas Neue', 'Impact', sans-serif;
-      --font-body:    'DM Sans', system-ui, sans-serif;
+      --indigo-900: #1e1b4b;
+      --indigo-700: #3730a3;
+      --indigo-600: #4f46e5;
+      --indigo-500: #6366f1;
+      --indigo-400: #818cf8;
+      --white:      #ffffff;
+      --font:         'DM Sans', system-ui, sans-serif;
+      --font-display: 'DM Serif Display', Georgia, serif;
     }
-
-    @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap');
 
     html, body {
       width: 100%; height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font-body);
+      background: #000;
+      font-family: var(--font);
       overflow: hidden;
       user-select: none;
     }
 
-    /* ─── Layout ─────────────────────────────────────────────────────── */
-    #app {
-      width: 100vw; height: 100vh;
-      display: grid;
-      grid-template-rows: 1fr auto;
-      position: relative;
-    }
-
-    /* ─── Ad stage ───────────────────────────────────────────────────── */
+    /* ══════════════════════════════════════════════
+       FULL-SCREEN AD STAGE — this is the whole page
+       ══════════════════════════════════════════════ */
     #ad-stage {
-      position: relative;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    /* Animated gradient mesh background (visible during transitions / idle) */
-    #ad-stage::before {
-      content: '';
-      position: absolute;
+      position: fixed;
       inset: 0;
-      background:
-        radial-gradient(ellipse 80% 60% at 20% 30%, rgba(124,58,237,0.18) 0%, transparent 70%),
-        radial-gradient(ellipse 60% 80% at 80% 70%, rgba(6,214,160,0.10) 0%, transparent 70%);
-      animation: meshPulse 8s ease-in-out infinite alternate;
       z-index: 0;
     }
-    @keyframes meshPulse {
-      from { opacity: 0.6; transform: scale(1); }
-      to   { opacity: 1.0; transform: scale(1.04); }
-    }
 
-    /* Ad image */
-    #ad-img {
+    /* Background image — fills everything */
+    .ad-bg {
       position: absolute;
       inset: 0;
-      width: 100%; height: 100%;
-      object-fit: cover;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
       opacity: 0;
-      transition: opacity 0.8s ease;
-      z-index: 1;
+      transition: opacity 1s ease;
+      z-index: 0;
     }
-    #ad-img.visible { opacity: 1; }
+    .ad-bg.active { opacity: 1; }
 
-    /* Vignette overlay on top of image */
-    #ad-stage::after {
-      content: '';
+    /* Scrim so caption text is always readable */
+    .ad-scrim {
       position: absolute;
       inset: 0;
       background:
-        linear-gradient(to top,  rgba(7,7,15,0.72) 0%, transparent 40%),
-        linear-gradient(to left, rgba(7,7,15,0.3)  0%, transparent 30%);
-      z-index: 2;
+        linear-gradient(to top,  rgba(10,10,20,0.80) 0%,  rgba(10,10,20,0.10) 45%, transparent 70%),
+        linear-gradient(to right, rgba(10,10,20,0.30) 0%, transparent 40%);
+      z-index: 1;
       pointer-events: none;
     }
 
-    /* Ad caption */
+    /* ── Ad caption (bottom-left) ─────────────────── */
     #ad-caption {
       position: absolute;
-      bottom: 90px;
-      left: 60px;
-      right: 60px;
+      bottom: 80px;
+      left: 56px;
+      right: 56px;
       z-index: 3;
-      transform: translateY(20px);
+      transform: translateY(18px);
       opacity: 0;
-      transition: transform 0.6s cubic-bezier(.22,1,.36,1), opacity 0.6s ease;
+      transition: transform 0.65s cubic-bezier(.22,1,.36,1), opacity 0.65s ease;
     }
     #ad-caption.visible {
       transform: translateY(0);
       opacity: 1;
     }
-    #ad-caption .ad-title {
-      font-family: var(--font-display);
-      font-size: clamp(2rem, 5vw, 4.5rem);
-      letter-spacing: 0.02em;
-      line-height: 1;
-      color: #fff;
-      text-shadow: 0 2px 20px rgba(0,0,0,0.6);
-    }
-    #ad-caption .ad-category {
-      display: inline-block;
-      margin-top: 0.5rem;
-      padding: 0.25rem 0.85rem;
-      background: var(--primary);
+    .ad-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0.28rem 0.7rem;
+      background: var(--indigo-600);
       border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.1em;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
-      color: #fff;
-      box-shadow: 0 0 12px var(--primary-glow);
+      color: var(--white);
+      margin-bottom: 0.6rem;
     }
-
-    /* Idle / waiting screen */
-    #idle-screen {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 1.5rem;
-      z-index: 4;
-      transition: opacity 0.5s ease;
-    }
-    #idle-screen.hidden { opacity: 0; pointer-events: none; }
-
-    .idle-logo {
+    .ad-title {
       font-family: var(--font-display);
-      font-size: clamp(3rem, 8vw, 7rem);
-      letter-spacing: 0.08em;
-      color: #fff;
-      text-shadow: 0 0 60px var(--primary-glow);
-      animation: logoPulse 3s ease-in-out infinite;
-    }
-    @keyframes logoPulse {
-      0%, 100% { text-shadow: 0 0 40px var(--primary-glow); }
-      50%       { text-shadow: 0 0 80px rgba(124,58,237,0.6), 0 0 120px rgba(6,214,160,0.2); }
-    }
-    .idle-sub {
-      font-size: 1rem;
-      color: var(--muted);
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      font-weight: 500;
-    }
-    /* Spinning ring */
-    .idle-ring {
-      width: 64px; height: 64px;
-      border: 3px solid rgba(124,58,237,0.2);
-      border-top-color: var(--primary);
-      border-radius: 50%;
-      animation: spin 1.4s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* ─── Status bar ─────────────────────────────────────────────────── */
-    #status-bar {
-      height: 52px;
-      background: rgba(14,14,26,0.96);
-      border-top: 1px solid rgba(124,58,237,0.15);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 2rem;
-      z-index: 10;
-      gap: 1.5rem;
+      font-size: clamp(2.2rem, 5vw, 4.5rem);
+      font-weight: 400;
+      line-height: 1.1;
+      color: var(--white);
+      text-shadow: 0 2px 28px rgba(0,0,0,0.5);
     }
 
-    .status-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: #ef4444;
-      box-shadow: 0 0 8px #ef4444;
-      flex-shrink: 0;
-      transition: background 0.3s, box-shadow 0.3s;
-    }
-    .status-dot.connected {
-      background: var(--accent);
-      box-shadow: 0 0 8px var(--accent);
-      animation: dotPulse 2s ease-in-out infinite;
-    }
-    @keyframes dotPulse {
-      0%, 100% { opacity: 1; }
-      50%       { opacity: 0.5; }
-    }
 
-    .status-label { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-    .status-value { font-size: 0.8rem;  color: var(--text);  font-weight: 500; }
-
-    .status-group { display: flex; align-items: center; gap: 0.55rem; }
-    .status-sep   { width: 1px; height: 20px; background: rgba(255,255,255,0.08); }
-
-    #clock {
-      font-family: var(--font-display);
-      font-size: 1.3rem;
-      letter-spacing: 0.1em;
-      color: var(--text);
-      opacity: 0.7;
-      margin-left: auto;
-    }
-
-    /* ─── Progress bar ───────────────────────────────────────────────── */
-    #progress-bar-wrap {
-      position: absolute;
-      bottom: 52px;
-      left: 0; right: 0;
-      height: 3px;
-      background: rgba(255,255,255,0.06);
-      z-index: 5;
-      overflow: hidden;
-    }
-    #progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--primary), var(--accent));
-      box-shadow: 0 0 8px var(--primary-glow);
-      transition: width linear;
-    }
   </style>
 </head>
-
 <body>
-<div id="app">
 
-  <!-- Ad display area -->
-  <div id="ad-stage">
-    <img id="ad-img" alt="" />
-    <div id="ad-caption">
-      <div class="ad-title" id="ad-title-text"></div>
-      <span class="ad-category" id="ad-category-text"></span>
-    </div>
-    <div id="idle-screen">
-      <div class="idle-logo">SMART ADS</div>
-      <div class="idle-sub">Waiting for audience...</div>
-      <div class="idle-ring"></div>
-    </div>
+<!-- Full-screen ad stage -->
+<div id="ad-stage">
+  <!-- Two slots for crossfade -->
+  <div class="ad-bg" id="bg-a"></div>
+  <div class="ad-bg" id="bg-b"></div>
+  <div class="ad-scrim"></div>
+
+  <div id="ad-caption">
+    <div class="ad-eyebrow" id="ad-category-text"></div>
+    <div class="ad-title"   id="ad-title-text"></div>
   </div>
-
-  <!-- Progress bar (shows remaining time for current ad) -->
-  <div id="progress-bar-wrap">
-    <div id="progress-bar"></div>
-  </div>
-
-  <!-- Status bar -->
-  <div id="status-bar">
-    <div class="status-group">
-      <div class="status-dot" id="conn-dot"></div>
-      <span class="status-label" id="conn-label">Disconnected</span>
-    </div>
-    <div class="status-sep"></div>
-    <div class="status-group">
-      <span class="status-label">Audience</span>
-      <span class="status-value" id="stat-audience">—</span>
-    </div>
-    <div class="status-sep"></div>
-    <div class="status-group">
-      <span class="status-label">Faces</span>
-      <span class="status-value" id="stat-faces">0</span>
-    </div>
-    <div class="status-sep"></div>
-    <div class="status-group">
-      <span class="status-label">Last update</span>
-      <span class="status-value" id="stat-time">—</span>
-    </div>
-    <div id="clock">00:00:00</div>
-  </div>
-
 </div>
 
-<script>
-// ── Config ───────────────────────────────────────────────────────────────────
-const BACKEND_WS  = 'http://localhost:8080/ws';
-const TOPIC       = '/topic/current-ad';
-const RECONNECT_MS = 5000;
-const AD_DURATION_MS = 8000;     // fallback; backend controls actual duration
 
-// ── DOM refs ─────────────────────────────────────────────────────────────────
-const connDot      = document.getElementById('conn-dot');
-const connLabel    = document.getElementById('conn-label');
-const adImg        = document.getElementById('ad-img');
+
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+const BACKEND_WS     = 'http://localhost:8080/ws';
+const TOPIC          = '/topic/current-ad';
+const RECONNECT_MS   = 5000;
+const AD_DURATION_MS = 8000;
+
+// Default ads shown when no audience is detected
+const DEFAULT_ADS = [
+  {
+    title:    'Discover Something New',
+    category: 'Featured',
+    imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=1600&q=80',
+  },
+  {
+    title:    'Style That Speaks',
+    category: 'Fashion',
+    imageUrl: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&q=80',
+  },
+  {
+    title:    'Taste the Moment',
+    category: 'Lifestyle',
+    imageUrl: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1600&q=80',
+  },
+  {
+    title:    'Move Forward',
+    category: 'Technology',
+    imageUrl: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=1600&q=80',
+  },
+];
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const bgA          = document.getElementById('bg-a');
+const bgB          = document.getElementById('bg-b');
 const adCaption    = document.getElementById('ad-caption');
 const adTitleText  = document.getElementById('ad-title-text');
 const adCatText    = document.getElementById('ad-category-text');
-const idleScreen   = document.getElementById('idle-screen');
-const statAudience = document.getElementById('stat-audience');
-const statFaces    = document.getElementById('stat-faces');
-const statTime     = document.getElementById('stat-time');
-const progressBar  = document.getElementById('progress-bar');
 
-// ── Clock ─────────────────────────────────────────────────────────────────────
-function updateClock() {
-  const now = new Date();
-  document.getElementById('clock').textContent =
-    [now.getHours(), now.getMinutes(), now.getSeconds()]
-      .map(n => String(n).padStart(2,'0')).join(':');
-}
-updateClock();
-setInterval(updateClock, 1000);
 
-// ── Connection state ─────────────────────────────────────────────────────────
-function setConnected(yes) {
-  connDot.classList.toggle('connected', yes);
-  connLabel.textContent = yes ? 'Connected' : 'Reconnecting…';
-}
-setConnected(false);
 
-// ── Ad display ────────────────────────────────────────────────────────────────
-let progressTimer = null;
+// ── Crossfade bg slots ────────────────────────────────────────────────────────
+let activeBg = 'a'; // which slot is currently showing
 
-function showAd(payload) {
-  const { title, imageUrl, category, faceCount } = payload;
+function crossfadeBg(imageUrl) {
+  return new Promise((resolve) => {
+    const incoming = activeBg === 'a' ? bgB : bgA;
+    const outgoing = activeBg === 'a' ? bgA : bgB;
 
-  // Update status bar
-  statAudience.textContent = category || '—';
-  statFaces.textContent    = faceCount ?? 0;
-  statTime.textContent     = new Date().toLocaleTimeString();
-
-  // Hide idle screen
-  idleScreen.classList.add('hidden');
-
-  // Crossfade to new image
-  adImg.classList.remove('visible');
-  adCaption.classList.remove('visible');
-
-  const img = new Image();
-  img.onload = () => {
-    adImg.src = imageUrl;
-    adTitleText.textContent = title || '';
-    adCatText.textContent   = category || '';
-
-    // Small delay so CSS transition fires correctly
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        adImg.classList.add('visible');
-        adCaption.classList.add('visible');
-      });
-    });
-  };
-  img.onerror = () => {
-    console.warn('[display] Image load failed:', imageUrl);
-  };
-  img.src = imageUrl;
-
-  // Restart progress bar
-  if (progressTimer) clearTimeout(progressTimer);
-  progressBar.style.transition = 'none';
-  progressBar.style.width = '0%';
-  requestAnimationFrame(() => {
-    progressBar.style.transition = `width ${AD_DURATION_MS}ms linear`;
-    progressBar.style.width = '100%';
+    const img = new Image();
+    img.onload = () => {
+      incoming.style.backgroundImage = `url('${imageUrl}')`;
+      // Force reflow then fade in
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        incoming.classList.add('active');
+        outgoing.classList.remove('active');
+        activeBg = activeBg === 'a' ? 'b' : 'a';
+        resolve();
+      }));
+    };
+    img.onerror = () => resolve(); // fail silently
+    img.src = imageUrl;
   });
 }
 
-// ── STOMP / WebSocket ─────────────────────────────────────────────────────────
-let stompClient = null;
+// ── Show ad ───────────────────────────────────────────────────────────────────
+let defaultLoop     = null;
+let defaultIndex    = 0;
+let usingDefault    = true;
 
+async function showAd(payload, isDefault = false) {
+  const { title, imageUrl, category } = payload;
+
+  // Fade out caption while switching
+  adCaption.classList.remove('visible');
+
+  await crossfadeBg(imageUrl);
+
+  adTitleText.textContent = title    || '';
+  adCatText.textContent   = category || '';
+
+  // Small pause then reveal caption
+  setTimeout(() => adCaption.classList.add('visible'), 100);
+}
+
+// ── Default ad loop ───────────────────────────────────────────────────────────
+function startDefaultLoop(resetIndex = false) {
+  if (resetIndex) defaultIndex = 0;
+  usingDefault = true;
+  clearTimeout(defaultLoop);
+
+  function next() {
+    if (!usingDefault) return;
+    showAd(DEFAULT_ADS[defaultIndex], true);
+    defaultIndex = (defaultIndex + 1) % DEFAULT_ADS.length;
+    defaultLoop  = setTimeout(next, AD_DURATION_MS);
+  }
+  next();
+}
+
+function stopDefaultLoop() {
+  usingDefault = false;
+  clearTimeout(defaultLoop);
+}
+
+// Start default loop immediately on load
+startDefaultLoop();
+
+// ── STOMP / WebSocket ─────────────────────────────────────────────────────────
 function connect() {
-  const socket = new SockJS(BACKEND_WS);
-  stompClient  = new StompJs.Client({
+  const socket     = new SockJS(BACKEND_WS);
+  const stompClient = new StompJs.Client({
     webSocketFactory: () => socket,
     reconnectDelay: RECONNECT_MS,
 
     onConnect: () => {
-      setConnected(true);
-      console.log('[display] Connected to WebSocket broker');
-
       stompClient.subscribe(TOPIC, (msg) => {
         try {
           const payload = JSON.parse(msg.body);
-          console.log('[display] Received ad:', payload);
-          showAd(payload);
+          // If faces detected, stop default loop and show targeted ad
+          if (payload.faceCount && payload.faceCount > 0) {
+            stopDefaultLoop();
+            showAd(payload);
+          } else {
+            if (!usingDefault) startDefaultLoop(true);
+          }
         } catch (e) {
-          console.error('[display] Bad payload:', msg.body, e);
+          console.error('[display] Bad payload:', e);
         }
       });
     },
 
-    onDisconnect: () => {
-      setConnected(false);
-      console.log('[display] Disconnected');
-    },
-
-    onStompError: (frame) => {
-      console.error('[display] STOMP error:', frame);
-      setConnected(false);
-    },
+    onDisconnect:  () => {},
+    onStompError:  () => {},
   });
 
   stompClient.activate();
